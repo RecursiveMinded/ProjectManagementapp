@@ -18,6 +18,7 @@ const { Knowledge } = require('./knowledge');
 const { Meetings } = require('./meetings');
 const { Capture } = require('./capture');
 const { Tasks } = require('./tasks');
+const { TaskBoard } = require('./taskboard');
 const { Chat } = require('./chat');
 const { Activity } = require('./activity');
 const { Web } = require('./web');
@@ -63,6 +64,8 @@ class AppApi {
     this.briefs = new Briefs({ db: this.db, store: this.store, reports: this.reports, meetings: this.meetings, capture: this.capture });
     this.assistant = new Assistant({ db: this.db, store: this.store, capture: this.capture, knowledge: this.knowledge, customers: this.customers, meetings: this.meetings, dataDir: this.dataDir, readFile: (n, b) => this.notesText(n, b) });
     this.tasks = new Tasks({ db: this.db, store: this.store, assistant: this.assistant, meetings: this.meetings, myWork: () => this.myWork(), setItemDone: (id) => this.setItemDone(id) });
+    this.board = new TaskBoard({ db: this.db, tasks: this.tasks });
+    this.tasks.board = this.board;
     this.migrateReview();
     this.chat = new Chat({ db: this.db, assistant: this.assistant, knowledge: this.knowledge, tasks: this.tasks, myWork: () => this.myWork() });
     this.activity = new Activity({ db: this.db, dataDir: this.dataDir, capture: this.capture, assistant: this.assistant, readFile: (n, b) => this.notesText(n, b), ocr: (b) => require('./extract').ocr(b) });
@@ -743,6 +746,19 @@ class AppApi {
   taskReorder(keys, moved) { return this.tasks.reorder(keys, moved); }
   taskReopen(key) { return this.tasks.reopen(key); }
   tasksWeek() { return this.tasks.week(); }
+  // Task board: the same tasks as buckets of cards, with progress, labels, checklist and charts.
+  taskBoard() { return this.board.get(); }
+  taskCardUpdate(key, patch) { return this.board.update(key, patch); }
+  taskCardMove(key, bucket, keys) { return this.board.move(key, bucket, keys); }
+  taskCardAdd(t) { return this.board.add(t); }
+  taskBucketAdd(name) { return this.board.addBucket(name); }
+  taskBucketRename(id, name) { return this.board.renameBucket(id, name); }
+  taskBucketDelete(id) { return this.board.deleteBucket(id); }
+  taskBucketOrder(ids) { return this.board.orderBuckets(ids); }
+  taskLabelAdd(name, color) { return this.board.addLabel(name, color); }
+  taskLabelUpdate(id, patch) { return this.board.updateLabel(id, patch); }
+  taskLabelDelete(id) { return this.board.deleteLabel(id); }
+  taskCharts() { return this.board.charts(); }
   briefing() { return this.tasks.briefing(); }
   /** Set an item's status to its first "done" label. */
   setItemDone(itemId) {

@@ -381,6 +381,34 @@ CREATE TABLE IF NOT EXISTS task_edits (
   priority TEXT,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS task_buckets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  position REAL NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS task_labels (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,
+  position REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS task_cards (
+  key TEXT PRIMARY KEY,
+  bucket TEXT,
+  progress TEXT DEFAULT '',
+  labels TEXT DEFAULT '[]',
+  checklist TEXT DEFAULT '[]',
+  show_checklist INTEGER DEFAULT 0,
+  notes TEXT DEFAULT '',
+  start TEXT,
+  rank REAL,
+  title TEXT,
+  context TEXT,
+  source TEXT,
+  done_at TEXT,
+  updated_at TEXT
+);
 CREATE TABLE IF NOT EXISTS own_tasks (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,

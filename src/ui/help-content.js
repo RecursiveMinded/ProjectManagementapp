@@ -87,6 +87,34 @@ Every open task works the same way in Chat, Today and Tasks:
 A task waiting on someone else that is past its date, or open for more than three days, shows **Nudge**. It copies a short check-in message, ready to paste into Teams or an email.
 
 > Every done, snooze and dismiss is remembered, so Boardenda can learn what matters to you.` },
+  { id: 'task-board', topic: 'daily', title: 'Task board and charts', keys: 'task board kanban bucket column card drag drop progress in progress not started completed label labels colour checklist notes start date due group by filter charts status planner teams to do', body: `
+On **Tasks**, switch between **List**, **Board** and **Charts** at the top. The board shows the same tasks as the list, as cards in buckets you drag between. Nothing is copied: done on the board is done on the list, in Today and where the task came from.
+
+## Buckets
+The board starts with **To do**, **This week** and **Later**. New tasks from Chat, boards and meetings land in the first bucket.
+- **Add bucket** at the right end of the board. Click a bucket's name to rename it.
+- Drag a bucket's header to move it, or use **Move left** and **Move right** in its **⋯** menu.
+- **Delete bucket** moves its tasks to the first bucket. No task is deleted.
+
+## Cards
+Each card shows its labels, title, progress, priority (**!!** urgent, **!** high), due date (red when late), checklist count, a notes mark, where it came from, and who you are waiting on.
+- **Add task** at the top of a bucket types a new task straight into it.
+- Click the round progress mark to set **In progress**; tick the box to complete it. Completed tasks fold away under **Completed tasks** at the bottom of each bucket for 14 days. Untick one to put it back.
+- Drag a card to reorder it or move it to another bucket. Boardenda learns from the order you choose.
+
+## Details
+Click a card to open its details: bucket, progress, priority, start and due dates, labels, notes and a checklist. Turn on **Show on card** to tick checklist items from the board. When you tick the last item, Boardenda offers to complete the task. **Open where it came from**, **Ask what is needed**, **Snooze** and **Dismiss** are at the bottom.
+
+## Labels
+Up to 25 colored labels shared by every task. **Labels** in the toolbar (or **Edit labels** in a task) renames, recolors, adds and deletes them. Renaming a label changes it on every card.
+
+## Group by and filter
+**Group by** lays the board out by **Bucket**, **Progress**, **Due date** (Late, Today, Tomorrow, This week, Next week, Later, No date), **Priority**, **Assigned to** or **Labels**. Dropping a card in a group sets that value: drop it in **Tomorrow** and it is due tomorrow, drop it in **Completed** and it is done. Only tasks you typed yourself can be moved to another person.
+
+Type in **Filter by words**, or use **Filter** for due date, priority, labels, mine or waiting, where it came from, and bucket. **Clear** resets them. Grouping and filters are remembered on this PC.
+
+## Charts
+**Charts** shows how your tasks stand: not started, in progress, late and completed (last 14 days), then the same split by bucket, priority and person. Click a number or a bar to open the board filtered to it.` },
   // Getting started
   { id: 'web', topic: 'daily', title: 'Web pages: read your browser and scrape data', keys: 'web page browser edge chrome firefox read scrape table list extract excel csv url link watch change ctrl alt b built-in browser sign in g w', body: `
 **Web pages** (left menu, \`g w\`) brings pages from the web into your assistant: their text, tables and lists, kept on this PC.
