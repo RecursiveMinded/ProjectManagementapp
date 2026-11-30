@@ -562,6 +562,60 @@ const SHOTS = process.env.SHOTS_DIR || '';
       await page.click('.seg button:has-text("Waiting on others")');
       await page.waitForSelector('.tk-row .tk-who');
     });
+    await step('task board: buckets, cards, details, drag, group by, filter, charts', async () => {
+      await page.click('.tk-views button:has-text("Board")');
+      await page.waitForSelector('.tb-col .tb-colhead:has-text("To do")');
+      // Add a card in This week.
+      await page.click('.tb-col:has(.tb-colhead:has-text("This week")) .tb-add');
+      await page.fill('.tb-addbox input', 'Smoke board card');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.tb-col:has(.tb-colhead:has-text("This week")) .tb-card:has-text("Smoke board card")');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.tb-addbox', { state: 'detached' });
+      // Details: label, notes, checklist shown on the card, progress.
+      await page.click('.tb-card:has-text("Smoke board card") .tb-title');
+      await page.waitForSelector('.drawer .tb-fields');
+      await page.click('.drawer .tb-label.pick:has-text("Customer")');
+      await page.waitForSelector('.drawer .tb-label.pick.on:has-text("Customer")');
+      await page.fill('.drawer .tb-notes', 'Bring the Q4 price file');
+      await page.fill('.drawer input[aria-label="New checklist item"]', 'Check prices');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.drawer .tb-ci:has-text("Check prices")');
+      await page.check('.drawer label:has-text("Show on card") input');
+      await page.selectOption('.drawer .tb-fields select >> nth=1', 'inProgress');
+      await page.click('.drawer button[aria-label=Close]');
+      await page.waitForSelector('.tb-card:has-text("Smoke board card") .tb-label:has-text("Customer")');
+      await page.waitForSelector('.tb-card:has-text("Smoke board card") .tb-cl:has-text("Check prices")');
+      await page.waitForSelector('.tb-card:has-text("Smoke board card") .tb-prog.on');
+      await page.waitForSelector('.tb-card:has-text("Smoke board card") .tb-meta:has-text("0/1")');
+      // Drag it to Later.
+      await page.dragAndDrop('.tb-card:has-text("Smoke board card")', '.tb-col:has(.tb-colhead:has-text("Later")) .tb-cards');
+      await page.waitForSelector('.tb-col:has(.tb-colhead:has-text("Later")) .tb-card:has-text("Smoke board card")');
+      // New bucket, then group by progress and drag to Completed.
+      await page.click('.tb-newcol button:has-text("Add bucket")');
+      await page.fill('.tb-newcol input', 'Smoke bucket');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('.tb-colhead:has-text("Smoke bucket")');
+      await page.selectOption('.tb-bar select[aria-label="Group by"]', 'progress');
+      await page.waitForSelector('.tb-col .tb-colhead:has-text("In progress")');
+      await page.dragAndDrop('.tb-card:has-text("Smoke board card")', '.tb-col:has(.tb-colhead:has-text("Completed")) .tb-cards');
+      await page.waitForSelector('.tb-col:has(.tb-colhead:has-text("Completed")) .tb-card.done:has-text("Smoke board card")');
+      // Filter by words, then clear.
+      await page.selectOption('.tb-bar select[aria-label="Group by"]', 'due');
+      await page.waitForSelector('.tb-colhead:has-text("No date")');
+      await page.fill('.tb-search input', 'zzz-nothing');
+      await page.waitForSelector('.tb-card', { state: 'detached' });
+      await page.click('.tb-bar button:has-text("Clear")');
+      await page.selectOption('.tb-bar select[aria-label="Group by"]', 'bucket');
+      // Charts, then a bar back to the board.
+      await page.click('.tk-views button:has-text("Charts")');
+      await page.waitForSelector('.tb-charts .tb-tile:has-text("Completed")');
+      await page.click('.tb-charts .tb-tile:has-text("Not started")');
+      await page.waitForSelector('.tb-col .tb-colhead:has-text("Not started")');
+      await page.selectOption('.tb-bar select[aria-label="Group by"]', 'bucket');
+      await page.click('.tk-views button:has-text("List")');
+      await page.waitForSelector('.tk-page .tk-row');
+    });
     await step('activity: turn on, see a meeting, recap it', async () => {
       await page.click('.side .nav a:has-text("Activity")');
       await page.waitForSelector('.ac-hero:has-text("Let Boardenda keep track of your day")');

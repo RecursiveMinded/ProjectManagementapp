@@ -208,6 +208,7 @@ class Tasks {
     else if (t.source === 'item') { if (t.canDone) this.setItemDone(t.sourceId); }
     else if (t.source === 'own') this.db.run('UPDATE own_tasks SET done=1, done_at=? WHERE id=?', [now(), t.sourceId]);
     this.setState(key, { state: 'done', snooze_until: null, seen: 1 });
+    if (this.board) this.board.snapshot(t);
     this.log(t, 'done');
     return true;
   }
@@ -225,6 +226,7 @@ class Tasks {
       if (patch.title !== undefined && n.title) this.db.run('UPDATE own_tasks SET title=? WHERE id=?', [n.title, t.sourceId]);
       if (patch.due !== undefined) this.db.run('UPDATE own_tasks SET due=? WHERE id=?', [n.due === 'none' ? null : n.due, t.sourceId]);
       if (patch.priority !== undefined) this.db.run('UPDATE own_tasks SET priority=? WHERE id=?', [n.priority || 'normal', t.sourceId]);
+      if (patch.who !== undefined) this.db.run('UPDATE own_tasks SET who=? WHERE id=?', [String(patch.who || '').trim().slice(0, 120), t.sourceId]);
     } else if (t.source === 'meeting') {
       if (patch.due !== undefined) this.meetings.updateAction(t.sourceId, { due: n.due === 'none' ? '' : n.due });
       if (patch.title !== undefined && n.title) this.meetings.updateAction(t.sourceId, { text: n.title });
@@ -306,6 +308,7 @@ class Tasks {
       if (i >= 0) this.assistant.update(id, { step: { index: i, done: false } });
     } else if (src === 'meeting' || src === 'ma') this.meetings.updateAction(id, { done: false });
     else if (src === 'own') this.db.run('UPDATE own_tasks SET done=0, done_at=NULL WHERE id=?', [id]);
+    if (this.board) this.board.unfinish(key);
     return this.restore(key);
   }
 

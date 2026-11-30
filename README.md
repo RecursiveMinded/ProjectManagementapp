@@ -6,6 +6,13 @@ The feature set was mapped from the public help documentation of a leading hoste
 
 ## Features
 
+**Task board (Tasks > Board)**
+- The one task list as cards in buckets you add, rename, reorder and delete. Drag cards between buckets and within them.
+- Cards show labels, progress (not started, in progress, completed), priority, due date, checklist count, notes and who you are waiting on. Completed cards fold away per bucket for 14 days.
+- Click a card for its details: bucket, progress, priority, start and due dates, up to 25 shared colored labels, notes and a checklist that can show on the card.
+- Group by bucket, progress, due date, priority, person or label; dropping a card in a group sets that value. Filter by words, due, priority, labels, person, source and bucket.
+- Charts: status, and progress by bucket, priority and person. Click a bar to open the board filtered to it.
+
 **Boards, groups and items**
 - Workspaces hold boards, optionally in folders. Star boards and dashboards to pin them under Favorites.
 - A board holds coloured, collapsible groups, and each group holds items.

@@ -2,10 +2,11 @@
 // dropped files, boards and meetings, ranked by priority with the reason, and
 // the morning briefing.
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { html, Icon, Spinner, toast, toastError, Menu, Popover, InlineText, useAnchor, shortDate, todayIso, addDaysIso, diffDays } from './lib.js';
+import { html, Icon, Spinner, toast, toastError, Menu, Popover, InlineText, useAnchor, shortDate, todayIso, addDaysIso, diffDays, usePersist } from './lib.js';
 import { call } from './api.js';
+import { TaskBoardView, TaskChartsView, pickOnBoard } from './taskboard.js';
 
-const SRC = { case: ['spark', 'From the assistant'], item: ['table', 'Board item'], meeting: ['phone', 'Call or meeting action'], own: ['check', 'Your task'] };
+export const SRC = { case: ['spark', 'From the assistant'], item: ['table', 'Board item'], meeting: ['phone', 'Call or meeting action'], own: ['check', 'Your task'] };
 
 export function openTaskSource(t) {
   if (!t.link) return;
@@ -176,6 +177,7 @@ export function TasksPage({ version }) {
   const [grab, setGrab] = useState(null);
   const [dragKey, setDragKey] = useState(null);
   const [over, setOver] = useState(null);
+  const [view, setView] = usePersist('tk.view', 'list');
   const load = () => call('tasksList').then((d) => {
     setData(d);
     if (!marked.current) { marked.current = true; setTimeout(() => call('taskSeen', d.mine.filter((t) => t.isNew).map((t) => t.key)).catch(() => {}), 4000); }
@@ -186,6 +188,13 @@ export function TasksPage({ version }) {
     if (!title.trim()) return;
     try { await call('taskAdd', { title, due, who }); setTitle(''); setDue(''); setWho(''); load(); } catch (err) { toastError(err); }
   };
+  const views = html`<div class="seg tk-views" role="tablist" aria-label="Task view">${[['list', 'List', 'list'], ['board', 'Board', 'kanban'], ['charts', 'Charts', 'chart']].map(([k, l, ic]) => html`<button key=${k} role="tab" aria-selected=${view === k} class=${view === k ? 'on' : ''} onClick=${() => setView(k)}><${Icon} name=${ic} size="13" /> ${l}</button>`)}</div>`;
+  if (view === 'board' || view === 'charts') {
+    return html`<div class=${`page tk-page tb-page ${view}`}>
+      <div class="page-head"><h1>Tasks</h1>${views}<span class="muted small grow">${view === 'board' ? 'The same tasks as buckets of cards. Drag cards to move them, click one for notes, checklist and labels.' : 'How your tasks stand: status, buckets, priority and people.'}</span></div>
+      ${view === 'board' ? html`<${TaskBoardView} version=${version} />` : html`<${TaskChartsView} version=${version} onPick=${(x) => { pickOnBoard(x); setView('board'); }} />`}
+    </div>`;
+  }
   if (!data) return html`<div class="page"><${Spinner} /></div>`;
   const list = data[tab] || [];
   const canDrag = tab === 'mine' || tab === 'waiting';
@@ -201,7 +210,7 @@ export function TasksPage({ version }) {
   };
   const tabs = [['mine', 'Mine', data.mine.length], ['waiting', 'Waiting on others', data.waiting.length], ['snoozed', 'Snoozed', data.snoozed.length], ['dismissed', 'Dismissed', data.dismissed.length]];
   return html`<div class="page tk-page">
-    <div class="page-head"><h1>Tasks</h1><span class="muted small">Everything on you and everything you're waiting on, from dropped files, boards and meetings. Highest priority first, or drag them into your own order.</span></div>
+    <div class="page-head"><h1>Tasks</h1>${views}<span class="muted small">Everything on you and everything you're waiting on, from dropped files, boards and meetings. Highest priority first, or drag them into your own order.</span></div>
     <form class="tk-add card" onSubmit=${add}>
       <input class="input grow" placeholder="Add a task (Enter)" value=${title} onInput=${(e) => setTitle(e.target.value)} aria-label="New task" />
       <input class="input" type="date" value=${due} onInput=${(e) => setDue(e.target.value)} title="Due date" aria-label="Due date" />
