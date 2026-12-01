@@ -57,7 +57,7 @@ The gear button opens the assistant settings: a few lines about you and your wor
 
 ## The morning briefing
 At the time set in **Settings › Notifications** (8:30 by default), the briefing is posted in [[chat]] and shown as a Windows notification. Every task in it has a checkbox, a date and the **⋯** menu, so you can work it straight from the chat. Ask "What should I do today?" in Chat, or use **Post briefing in chat**, to get it at any time.` },
-  { id: 'tasks', topic: 'daily', title: 'One task list', keys: 'tasks todo list drag reorder order move up top priority urgent auto snooze dismiss done undo reopen waiting mine reminder target date due edit rename nudge check in follow up questions clarify', body: `
+  { id: 'tasks', topic: 'daily', title: 'One task list', keys: 'tasks todo list clear clean empty wipe reset all drag reorder order move up top priority urgent auto snooze dismiss done undo reopen waiting mine reminder target date due edit rename nudge check in follow up questions clarify', body: `
 **Tasks** is one list of everything on you and everything you are waiting on, wherever it came from:
 - steps in the plans made from files and notes you dropped in [[chat]],
 - items assigned to you on boards,
@@ -73,6 +73,7 @@ On **Mine** and **Waiting on others**, drag a task by the handle on its left (or
 - Tick the box to mark it done. Done is written back where it came from: the plan step, the board item's status, or the meeting action.
 - **Snooze** hides it until tomorrow, next Monday or for a week.
 - **x** dismisses a task that is not needed. Find it again under **Dismissed** and press **Restore**.
+- **Clear…** at the top takes many tasks off the list at once: everything, only yours, only waiting on others, snoozed, dismissed, or the board's Completed column. It shows how many first, saves a backup, and an **Undo** link brings the last clear back. Nothing is deleted from Chat, boards or meetings.
 - A blue dot marks tasks you have not seen yet.
 
 ## Manage each task where it shows

@@ -106,7 +106,7 @@ class Tasks {
         if (e.priority) { t.priority = e.priority; t.pinned = true; }
       }
       t.state = 'open';
-      if (s && s.state === 'done') continue;
+      if (s && (s.state === 'done' || s.state === 'cleared')) continue;
       if (s && s.state === 'dismissed') { if (!includeHidden) continue; t.state = 'dismissed'; }
       if (s && s.snooze_until && s.snooze_until > at) { if (!includeHidden) continue; t.state = 'snoozed'; t.snoozeUntil = s.snooze_until; }
       t.isNew = !s || !s.seen;
@@ -176,6 +176,7 @@ class Tasks {
       waiting: open.filter((t) => !t.mine),
       snoozed: all.filter((t) => t.state === 'snoozed').sort((a, b) => a.snoozeUntil.localeCompare(b.snoozeUntil)),
       dismissed: all.filter((t) => t.state === 'dismissed'),
+      lastClear: this.lastClear(),
       counts: { mine: open.filter((t) => t.mine).length, waiting: open.filter((t) => !t.mine).length, overdue: open.filter((t) => t.mine && t.due && t.due < at).length, today: open.filter((t) => t.mine && t.due === at).length },
     };
   }
@@ -317,6 +318,63 @@ class Tasks {
     this.setState(key, { state: '', snooze_until: null });
     this.db.run('INSERT INTO task_events(ts,key,action,source,who,subject) VALUES(?,?,?,?,?,?)', [now(), key, 'restore', key.split(':')[0], '', '']);
     return true;
+  }
+
+  /**
+   * Clear tasks off the list in one go. scope: 'all' (open, waiting, snoozed and dismissed), 'mine', 'waiting',
+   * 'snoozed', 'dismissed', or 'keys' with a list of keys. Nothing is deleted where the task came from: each task
+   * is marked cleared and remembered under one batch, so undoClear can bring the whole batch back.
+   */
+  clear({ scope = 'all', keys = null } = {}) {
+    const all = this.all({ includeHidden: true });
+    const want = Array.isArray(keys) ? new Set(keys.map(String)) : null;
+    const pick = {
+      all: () => true,
+      mine: (t) => t.state === 'open' && t.mine,
+      waiting: (t) => t.state === 'open' && !t.mine,
+      snoozed: (t) => t.state === 'snoozed',
+      dismissed: (t) => t.state === 'dismissed',
+      keys: (t) => !!want && want.has(t.key),
+    }[scope];
+    if (!pick) throw new Error('Pick which tasks to clear');
+    const list = all.filter(pick);
+    if (!list.length) return { cleared: 0, batch: null };
+    const batch = `clr_${Date.now().toString(36)}`;
+    const ts = now();
+    this.db.tx(() => {
+      for (const t of list) {
+        // The event keeps the state the task had (in source) so undo puts a dismissed task back as dismissed; a snooze date is left alone.
+        const prev = t.state === 'dismissed' ? 'dismissed' : '';
+        this.db.run("INSERT INTO task_state(key,state,snooze_until,seen,updated_at) VALUES(?,'cleared',NULL,1,?) ON CONFLICT(key) DO UPDATE SET state='cleared', seen=1, updated_at=excluded.updated_at", [t.key, ts]);
+        this.db.run("INSERT INTO task_events(ts,key,action,source,who,subject) VALUES(?,?,'clear',?,?,?)", [ts, t.key, prev, t.who || t.from || '', batch]);
+      }
+    });
+    return { cleared: list.length, batch };
+  }
+
+  /** The most recent clear that has not been undone: { batch, n, ts }, or null. */
+  lastClear() {
+    const r = this.db.get("SELECT subject AS batch, COUNT(*) AS n, MAX(ts) AS ts FROM task_events WHERE action='clear' GROUP BY subject ORDER BY MAX(ts) DESC, MAX(id) DESC LIMIT 1");
+    if (!r || !r.batch) return null;
+    if (this.db.get("SELECT id FROM task_events WHERE action='unclear' AND subject=?", [r.batch])) return null;
+    return { batch: r.batch, n: r.n, ts: r.ts };
+  }
+
+  /** Put a cleared batch back on the list (the latest one if no batch is given). */
+  undoClear(batch) {
+    const b = batch || (this.lastClear() || {}).batch;
+    if (!b) throw new Error('There is no clear to undo');
+    const rows = this.db.all("SELECT key, source FROM task_events WHERE action='clear' AND subject=?", [b]);
+    const ts = now();
+    let n = 0;
+    this.db.tx(() => {
+      for (const r of rows) {
+        const s = this.db.get('SELECT state FROM task_state WHERE key=?', [r.key]);
+        if (s && s.state === 'cleared') { this.db.run('UPDATE task_state SET state=?, updated_at=? WHERE key=?', [r.source === 'dismissed' ? 'dismissed' : '', ts, r.key]); n += 1; }
+      }
+      this.db.run("INSERT INTO task_events(ts,key,action,source,who,subject) VALUES(?,'*','unclear','','',?)", [ts, b]);
+    });
+    return { restored: n, batch: b };
   }
 
   seen(keys = []) { for (const k of keys) this.setState(k, { seen: 1 }); return true; }
