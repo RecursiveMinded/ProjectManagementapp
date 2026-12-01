@@ -746,6 +746,18 @@ class AppApi {
   taskReorder(keys, moved) { return this.tasks.reorder(keys, moved); }
   taskReopen(key) { return this.tasks.reopen(key); }
   tasksWeek() { return this.tasks.week(); }
+  /** Clear tasks off the list (see Tasks.clear). A database backup is saved first when there is a data folder. */
+  tasksClear(opts) {
+    let backup = null;
+    try { backup = this.backup('before-clear-tasks'); } catch (_) { /* a failed backup never blocks the clear; undo still works */ }
+    return { ...this.tasks.clear(opts || {}), backup };
+  }
+  tasksUndoClear(batch) { return this.tasks.undoClear(batch); }
+  taskCompletedClear() {
+    let backup = null;
+    try { backup = this.backup('before-clear-completed'); } catch (_) { /* see tasksClear */ }
+    return { ...this.board.clearCompleted(), backup };
+  }
   // Task board: the same tasks as buckets of cards, with progress, labels, checklist and charts.
   taskBoard() { return this.board.get(); }
   taskCardUpdate(key, patch) { return this.board.update(key, patch); }

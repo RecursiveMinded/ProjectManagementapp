@@ -112,6 +112,13 @@ class TaskBoard {
   /** A finished task is back on the list. */
   unfinish(key) { if (this.row(key)) this.write(key, { done_at: null }); }
 
+  /** Empty the board's Completed column: forget the done snapshots (the tasks stay done). */
+  clearCompleted() {
+    const n = this.db.get('SELECT COUNT(*) AS n FROM task_cards WHERE done_at IS NOT NULL').n;
+    this.db.run('UPDATE task_cards SET done_at=NULL WHERE done_at IS NOT NULL');
+    return { cleared: n };
+  }
+
   card(key) {
     const d = this.get();
     const c = d.cards.find((x) => x.key === key) || d.completed.find((x) => x.key === key);

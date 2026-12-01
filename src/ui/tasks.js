@@ -2,7 +2,7 @@
 // dropped files, boards and meetings, ranked by priority with the reason, and
 // the morning briefing.
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { html, Icon, Spinner, toast, toastError, Menu, Popover, InlineText, useAnchor, shortDate, todayIso, addDaysIso, diffDays, usePersist } from './lib.js';
+import { html, Icon, Spinner, toast, toastError, Menu, Popover, InlineText, Modal, useAnchor, shortDate, todayIso, addDaysIso, diffDays, usePersist, plural } from './lib.js';
 import { call } from './api.js';
 import { TaskBoardView, TaskChartsView, pickOnBoard } from './taskboard.js';
 
@@ -166,6 +166,61 @@ export function WeekPlan({ version, onChanged }) {
   </section>`;
 }
 
+/** Put the last clear back, with a toast. */
+export function undoClear(batch, onDone) {
+  return call('tasksUndoClear', batch).then((r) => { toast(`${plural(r.restored, 'task')} back on your list`); onDone && onDone(); }, toastError);
+}
+
+/**
+ * Clear tasks off the list in one go: everything, only mine, only waiting on others, snoozed, dismissed, or the
+ * board's Completed column. Shows how many before anything happens. Nothing is deleted where the tasks came from,
+ * a backup is saved first, and the clear can be undone.
+ */
+export function ClearTasks({ onClose, onCleared }) {
+  const [d, setD] = useState(null);
+  const [scope, setScope] = useState('all');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    Promise.all([call('tasksList'), call('taskBoard').catch(() => ({ completed: [] }))])
+      .then(([l, b]) => setD({ l, done: (b.completed || []).length }), (e) => { toastError(e); onClose(); });
+  }, []);
+  if (!d) return html`<${Modal} title="Clear tasks" onClose=${onClose}><${Spinner} /></${Modal}>`;
+  const { l } = d;
+  const all = l.mine.length + l.waiting.length + l.snoozed.length + l.dismissed.length;
+  const opts = [
+    ['all', 'Everything', all, 'Mine, waiting on others, snoozed and dismissed'],
+    ['mine', 'Mine', l.mine.length, 'Open tasks on you'],
+    ['waiting', 'Waiting on others', l.waiting.length, 'Open tasks other people owe you'],
+    ['snoozed', 'Snoozed', l.snoozed.length, ''],
+    ['dismissed', 'Dismissed', l.dismissed.length, ''],
+    ['completed', 'Completed on the board', d.done, 'Empties the Completed column; the tasks stay done'],
+  ];
+  const n = (opts.find((o) => o[0] === scope) || [])[2] || 0;
+  const go = async () => {
+    setBusy(true);
+    try {
+      if (scope === 'completed') {
+        const r = await call('taskCompletedClear');
+        toast(`Cleared ${plural(r.cleared, 'completed task')}`);
+      } else {
+        const r = await call('tasksClear', { scope });
+        toast(`Cleared ${plural(r.cleared, 'task')}`, '', r.batch ? { label: 'Undo', run: () => undoClear(r.batch, onCleared) } : null);
+      }
+      onClose();
+      onCleared && onCleared();
+    } catch (e) { toastError(e); setBusy(false); }
+  };
+  return html`<${Modal} title="Clear tasks" onClose=${onClose}>
+    <div class="tk-clear">${opts.map(([k, l2, c, hint]) => html`<label key=${k} class=${`tk-clearopt ${scope === k ? 'on' : ''} ${c ? '' : 'off'}`}>
+      <input type="radio" name="tk-clear" value=${k} checked=${scope === k} disabled=${!c} onChange=${() => setScope(k)} />
+      <span class="grow"><b>${l2}</b>${hint ? html`<span class="small muted" style="display:block">${hint}</span>` : null}</span>
+      <span class="tk-clearn">${c}</span></label>`)}</div>
+    <p class="small muted" style="margin-top:12px">Nothing is deleted from Chat, boards or meetings: the tasks only come off this list. A backup of your data is saved first${scope === 'completed' ? '' : ', and you can undo the clear afterwards'}. New tasks from files you drop later still show up.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:16px;gap:8px"><button class="btn" onClick=${onClose}>Cancel</button>
+      <button class="btn danger" disabled=${!n || busy} onClick=${go}>${busy ? 'Clearing…' : `Clear ${plural(n, scope === 'completed' ? 'completed task' : 'task')}`}</button></div>
+  </${Modal}>`;
+}
+
 // ------------------------------------------------------------------- tasks
 export function TasksPage({ version }) {
   const [data, setData] = useState(null);
@@ -178,11 +233,15 @@ export function TasksPage({ version }) {
   const [dragKey, setDragKey] = useState(null);
   const [over, setOver] = useState(null);
   const [view, setView] = usePersist('tk.view', 'list');
+  const [clearing, setClearing] = useState(false);
+  const [bump, setBump] = useState(0);
   const load = () => call('tasksList').then((d) => {
     setData(d);
     if (!marked.current) { marked.current = true; setTimeout(() => call('taskSeen', d.mine.filter((t) => t.isNew).map((t) => t.key)).catch(() => {}), 4000); }
   }, toastError);
-  useEffect(load, [version]);
+  useEffect(load, [version, bump]);
+  const clearBtn = html`<button class="btn small tk-clearbtn" title="Clear tasks off the list" onClick=${() => setClearing(true)}><${Icon} name="trash" size="14" /> Clear…</button>`;
+  const clearModal = clearing ? html`<${ClearTasks} onClose=${() => setClearing(false)} onCleared=${() => setBump((n) => n + 1)} />` : null;
   const add = async (e) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -191,8 +250,9 @@ export function TasksPage({ version }) {
   const views = html`<div class="seg tk-views" role="tablist" aria-label="Task view">${[['list', 'List', 'list'], ['board', 'Board', 'kanban'], ['charts', 'Charts', 'chart']].map(([k, l, ic]) => html`<button key=${k} role="tab" aria-selected=${view === k} class=${view === k ? 'on' : ''} onClick=${() => setView(k)}><${Icon} name=${ic} size="13" /> ${l}</button>`)}</div>`;
   if (view === 'board' || view === 'charts') {
     return html`<div class=${`page tk-page tb-page ${view}`}>
-      <div class="page-head"><h1>Tasks</h1>${views}<span class="muted small grow">${view === 'board' ? 'The same tasks as buckets of cards. Drag cards to move them, click one for notes, checklist and labels.' : 'How your tasks stand: status, buckets, priority and people.'}</span></div>
-      ${view === 'board' ? html`<${TaskBoardView} version=${version} />` : html`<${TaskChartsView} version=${version} onPick=${(x) => { pickOnBoard(x); setView('board'); }} />`}
+      <div class="page-head"><h1>Tasks</h1>${views}${clearBtn}<span class="muted small grow">${view === 'board' ? 'The same tasks as buckets of cards. Drag cards to move them, click one for notes, checklist and labels.' : 'How your tasks stand: status, buckets, priority and people.'}</span></div>
+      ${view === 'board' ? html`<${TaskBoardView} version=${`${version}:${bump}`} />` : html`<${TaskChartsView} version=${`${version}:${bump}`} onPick=${(x) => { pickOnBoard(x); setView('board'); }} />`}
+      ${clearModal}
     </div>`;
   }
   if (!data) return html`<div class="page"><${Spinner} /></div>`;
@@ -210,13 +270,14 @@ export function TasksPage({ version }) {
   };
   const tabs = [['mine', 'Mine', data.mine.length], ['waiting', 'Waiting on others', data.waiting.length], ['snoozed', 'Snoozed', data.snoozed.length], ['dismissed', 'Dismissed', data.dismissed.length]];
   return html`<div class="page tk-page">
-    <div class="page-head"><h1>Tasks</h1>${views}<span class="muted small">Everything on you and everything you're waiting on, from dropped files, boards and meetings. Highest priority first, or drag them into your own order.</span></div>
+    <div class="page-head"><h1>Tasks</h1>${views}${clearBtn}<span class="muted small">Everything on you and everything you're waiting on, from dropped files, boards and meetings. Highest priority first, or drag them into your own order.</span></div>
     <form class="tk-add card" onSubmit=${add}>
       <input class="input grow" placeholder="Add a task (Enter)" value=${title} onInput=${(e) => setTitle(e.target.value)} aria-label="New task" />
       <input class="input" type="date" value=${due} onInput=${(e) => setDue(e.target.value)} title="Due date" aria-label="Due date" />
       <input class="input" style="width:170px" placeholder="Waiting on (optional)" value=${who} onInput=${(e) => setWho(e.target.value)} aria-label="Waiting on" />
       <button class="btn primary" type="submit" disabled=${!title.trim()}><${Icon} name="plus" size="15" /> Add</button>
     </form>
+    ${data.lastClear ? html`<div class="small muted mt1 tk-cleared"><${Icon} name="trash" size="13" /> ${plural(data.lastClear.n, 'task')} cleared ${shortDate(data.lastClear.ts.slice(0, 10))}. <a class="link" onClick=${() => undoClear(data.lastClear.batch, load)}>Undo</a></div>` : null}
     <div class="seg mt">${tabs.map(([k, l, n]) => html`<button key=${k} class=${tab === k ? 'on' : ''} onClick=${() => setTab(k)}>${l}${n ? html` <span class="faint">${n}</span>` : null}</button>`)}</div>
     ${canDrag && list.length > 1 ? html`<div class="small faint mt1">Drag the handle to set your own order. Boardenda learns from it and ranks similar work the same way.</div>` : null}
     <div class="card tk-list mt">${list.length ? list.map((t, i) => (canDrag ? html`<div key=${t.key} class=${`tk-drag ${dragKey === t.key ? 'dragging' : ''} ${over && over.key === t.key ? `over-${over.after ? 'after' : 'before'}` : ''}`}
@@ -227,7 +288,8 @@ export function TasksPage({ version }) {
         <span class="tk-handle" title="Drag to reorder" aria-hidden="true" onMouseDown=${() => setGrab(t.key)} onMouseUp=${() => setGrab(null)}><${Icon} name="drag" size="14" /></span>
         <div class="grow" style="min-width:0"><${TaskRow} t=${t} onChanged=${load} onMove=${(dir) => { const k = list.map((x) => x.key); const j = dir === 'top' ? 0 : Math.max(0, Math.min(k.length - 1, i + (dir === 'up' ? -1 : 1))); if (j !== i) move(t.key, k[j], dir === 'down'); }} /></div></div>`
       : html`<${TaskRow} key=${t.key} t=${t} onChanged=${load} />`))
-      : html`<div class="pad small muted">${tab === 'mine' ? 'Nothing on your list. Drop an email or a file in Chat and the tasks in it show up here.' : tab === 'waiting' ? 'Nobody owes you anything right now.' : tab === 'snoozed' ? 'No snoozed tasks.' : 'No dismissed tasks.'}</div>`}</div>
+      : html`<div class="pad small muted">${tab === 'mine' && data.lastClear ? 'Your list is clear. New tasks from files you drop in Chat show up here.' : tab === 'mine' ? 'Nothing on your list. Drop an email or a file in Chat and the tasks in it show up here.' : tab === 'waiting' ? 'Nobody owes you anything right now.' : tab === 'snoozed' ? 'No snoozed tasks.' : 'No dismissed tasks.'}</div>`}</div>
+    ${clearModal}
   </div>`;
 }
 

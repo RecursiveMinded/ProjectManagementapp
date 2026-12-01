@@ -616,6 +616,19 @@ const SHOTS = process.env.SHOTS_DIR || '';
       await page.click('.tk-views button:has-text("List")');
       await page.waitForSelector('.tk-page .tk-row');
     });
+    await step('tasks: clear everything with a count, then undo', async () => {
+      const before = await page.locator('.tk-page .tk-row').count();
+      await page.click('.tk-clearbtn');
+      await page.waitForSelector('.modal .tk-clearopt:has-text("Everything")');
+      await page.click('.modal .tk-clearopt:has-text("Everything")');
+      const label = await page.textContent('.modal .btn.danger');
+      if (!/Clear \d+ tasks?/.test(label)) throw new Error(`clear button says "${label}"`);
+      await page.click('.modal .btn.danger');
+      await page.waitForSelector('.tk-cleared:has-text("cleared")');
+      if (await page.locator('.tk-page .tk-row').count()) throw new Error('rows left after clearing');
+      await page.click('.tk-cleared a:has-text("Undo")');
+      await page.waitForFunction((n) => document.querySelectorAll('.tk-page .tk-row').length === n, before);
+    });
     await step('activity: turn on, see a meeting, recap it', async () => {
       await page.click('.side .nav a:has-text("Activity")');
       await page.waitForSelector('.ac-hero:has-text("Let Boardenda keep track of your day")');
