@@ -74,6 +74,7 @@ On **Mine** and **Waiting on others**, drag a task by the handle on its left (or
 - **Snooze** hides it until tomorrow, next Monday or for a week.
 - **x** dismisses a task that is not needed. Find it again under **Dismissed** and press **Restore**.
 - **Clear…** at the top takes many tasks off the list at once: everything, only yours, only waiting on others, snoozed, dismissed, or the board's Completed column. It shows how many first, saves a backup, and an **Undo** link brings the last clear back. Nothing is deleted from Chat, boards or meetings.
+- **Select** turns on checkboxes: tick tasks (Shift-click selects a range, or **Select all**), then **Delete**. One task can also be deleted from its **…** menu. Deletes can be undone the same way.
 - A blue dot marks tasks you have not seen yet.
 
 ## Manage each task where it shows

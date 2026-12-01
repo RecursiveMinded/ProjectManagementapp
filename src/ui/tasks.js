@@ -2,7 +2,7 @@
 // dropped files, boards and meetings, ranked by priority with the reason, and
 // the morning briefing.
 import { useState, useEffect, useRef } from 'preact/hooks';
-import { html, Icon, Spinner, toast, toastError, Menu, Popover, InlineText, Modal, useAnchor, shortDate, todayIso, addDaysIso, diffDays, usePersist, plural } from './lib.js';
+import { html, Icon, Spinner, toast, toastError, Menu, Popover, InlineText, Modal, ask as askConfirm, useAnchor, shortDate, todayIso, addDaysIso, diffDays, usePersist, plural } from './lib.js';
 import { call } from './api.js';
 import { TaskBoardView, TaskChartsView, pickOnBoard } from './taskboard.js';
 
@@ -59,7 +59,7 @@ function DatePop({ anchor, onClose, value, onPick }) {
  * One task, wherever it shows: tick it off, give it a target date, set its priority, change its words,
  * snooze or dismiss it, ask what's needed, nudge whoever owes it, open where it came from.
  */
-export function TaskRow({ t: given, onChanged, compact = false, inCase = false, onMove = null }) {
+export function TaskRow({ t: given, onChanged, compact = false, inCase = false, onMove = null, selecting = false, selected = false, onSelect = null }) {
   const [t, setT] = useState(given);
   useEffect(() => setT(given), [given]);
   const [anchor, openMenu, closeMenu] = useAnchor();
@@ -98,6 +98,15 @@ export function TaskRow({ t: given, onChanged, compact = false, inCase = false, 
       onChanged && onChanged();
     } catch (e) { toastError(e); }
   };
+  // Delete takes it off every list (it is not removed from Chat, boards or meetings) and can be undone.
+  const deleteOne = async () => {
+    try {
+      const r = await call('tasksClear', { scope: 'keys', keys: [t.key] });
+      setGone(true);
+      toast('Deleted', '', r.batch ? { label: 'Undo', run: () => call('tasksUndoClear', r.batch).then(onChanged, toastError) } : null);
+      onChanged && onChanged();
+    } catch (e) { toastError(e); }
+  };
   if (gone) return null;
   const today = todayIso();
   const late = t.due && t.due < today && !done;
@@ -118,9 +127,12 @@ export function TaskRow({ t: given, onChanged, compact = false, inCase = false, 
     { label: 'Until tomorrow', icon: 'snooze', onClick: () => act(() => call('taskSnooze', t.key, addDaysIso(todayIso(), 1)), 'Snoozed until tomorrow', true) },
     { label: 'Until next Monday', icon: 'calendar', onClick: () => act(() => call('taskSnooze', t.key, nextMonday()), 'Snoozed until Monday', true) },
     { label: 'For a week', icon: 'calendar', onClick: () => act(() => call('taskSnooze', t.key, addDaysIso(todayIso(), 7)), 'Snoozed for a week', true) },
+    { sep: true },
+    { label: 'Delete', icon: 'trash', onClick: () => deleteOne() },
   ];
-  return html`<div class=${`tk-row ${t.isNew && live ? 'new' : ''} ${done ? 'done' : ''}`} data-key=${t.key}>
-    ${hidden ? html`<span class="tk-ico"><${Icon} name=${t.state === 'snoozed' ? 'snooze' : 'hide'} size="15" /></span>`
+  return html`<div class=${`tk-row ${t.isNew && live ? 'new' : ''} ${done ? 'done' : ''} ${selected ? 'sel' : ''}`} data-key=${t.key}>
+    ${selecting ? html`<input type="checkbox" class="tk-sel" checked=${selected} aria-label=${`Select ${t.title}`} title="Select (Shift-click to select a range)" onClick=${(e) => onSelect && onSelect(e.shiftKey)} />` : null}
+    ${selecting ? null : hidden ? html`<span class="tk-ico"><${Icon} name=${t.state === 'snoozed' ? 'snooze' : 'hide'} size="15" /></span>`
       : html`<input type="checkbox" class="tk-check" checked=${done} aria-label=${done ? 'Not done' : 'Done'} title=${done ? 'Put it back on the list' : t.canDone === false ? 'Mark done (this board has no Done status, so it is only taken off your list)' : 'Mark done'} onChange=${(e) => tick(e.target.checked)} />`}
     <div class="grow tk-main">
       <div class="tk-title">${t.isNew && live ? html`<span class="tk-dot" title="New"></span>` : null}${live
@@ -234,6 +246,9 @@ export function TasksPage({ version }) {
   const [over, setOver] = useState(null);
   const [view, setView] = usePersist('tk.view', 'list');
   const [clearing, setClearing] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [sel, setSel] = useState(() => new Set());
+  const lastPick = useRef(-1);
   const [bump, setBump] = useState(0);
   const load = () => call('tasksList').then((d) => {
     setData(d);
@@ -257,7 +272,38 @@ export function TasksPage({ version }) {
   }
   if (!data) return html`<div class="page"><${Spinner} /></div>`;
   const list = data[tab] || [];
-  const canDrag = tab === 'mine' || tab === 'waiting';
+  const canDrag = !selecting && (tab === 'mine' || tab === 'waiting');
+  const pick = (i, range) => {
+    const n = new Set(sel);
+    const k = list[i].key;
+    const on = !n.has(k);
+    if (range && lastPick.current >= 0 && lastPick.current < list.length) {
+      const [a, b] = [Math.min(lastPick.current, i), Math.max(lastPick.current, i)];
+      for (let j = a; j <= b; j += 1) { if (on) n.add(list[j].key); else n.delete(list[j].key); }
+    } else if (on) n.add(k); else n.delete(k);
+    lastPick.current = i;
+    setSel(n);
+  };
+  const picked = list.filter((t) => sel.has(t.key));
+  const stopSelecting = () => { setSelecting(false); setSel(new Set()); lastPick.current = -1; };
+  const deletePicked = async () => {
+    const n = picked.length;
+    if (!n) return;
+    const ok = await askConfirm({ title: `Delete ${plural(n, 'task')}?`, body: `${plural(n, 'task')} will come off your list. Nothing is removed from Chat, boards or meetings, a backup is saved first, and you can undo.`, ok: `Delete ${plural(n, 'task')}` });
+    if (!ok) return;
+    try {
+      const r = await call('tasksClear', { scope: 'keys', keys: picked.map((t) => t.key) });
+      toast(`Deleted ${plural(r.cleared, 'task')}`, '', r.batch ? { label: 'Undo', run: () => undoClear(r.batch, load) } : null);
+      stopSelecting();
+      load();
+    } catch (e) { toastError(e); }
+  };
+  const allPicked = list.length > 0 && picked.length === list.length;
+  const selBar = selecting ? html`<div class="tk-selbar card mt">
+      <label class="row" style="gap:6px"><input type="checkbox" class="tk-selall" checked=${allPicked} aria-label="Select all" onChange=${() => { setSel(allPicked ? new Set() : new Set(list.map((t) => t.key))); lastPick.current = -1; }} /> Select all <span class="faint">${list.length}</span></label>
+      <span class="small muted grow">${picked.length ? `${plural(picked.length, 'task')} selected` : 'Tick tasks to select them. Shift-click selects a range.'}</span>
+      <button class="btn small danger tk-delsel" disabled=${!picked.length} onClick=${deletePicked}><${Icon} name="trash" size="14" /> Delete${picked.length ? ` ${picked.length}` : ''}</button>
+      <button class="btn small" onClick=${stopSelecting}>Done</button></div>` : null;
   const move = async (from, to, after) => {
     setDragKey(null); setOver(null); setGrab(null);
     if (!from || !to || from === to) return;
@@ -270,7 +316,7 @@ export function TasksPage({ version }) {
   };
   const tabs = [['mine', 'Mine', data.mine.length], ['waiting', 'Waiting on others', data.waiting.length], ['snoozed', 'Snoozed', data.snoozed.length], ['dismissed', 'Dismissed', data.dismissed.length]];
   return html`<div class="page tk-page">
-    <div class="page-head"><h1>Tasks</h1>${views}${clearBtn}<span class="muted small">Everything on you and everything you're waiting on, from dropped files, boards and meetings. Highest priority first, or drag them into your own order.</span></div>
+    <div class="page-head"><h1>Tasks</h1>${views}<button class=${`btn small tk-selbtn ${selecting ? 'on' : ''}`} title="Select tasks to delete" onClick=${() => (selecting ? stopSelecting() : setSelecting(true))}><${Icon} name="checkbox" size="14" /> Select</button>${clearBtn}<span class="muted small">Everything on you and everything you're waiting on, from dropped files, boards and meetings. Highest priority first, or drag them into your own order.</span></div>
     <form class="tk-add card" onSubmit=${add}>
       <input class="input grow" placeholder="Add a task (Enter)" value=${title} onInput=${(e) => setTitle(e.target.value)} aria-label="New task" />
       <input class="input" type="date" value=${due} onInput=${(e) => setDue(e.target.value)} title="Due date" aria-label="Due date" />
@@ -278,7 +324,8 @@ export function TasksPage({ version }) {
       <button class="btn primary" type="submit" disabled=${!title.trim()}><${Icon} name="plus" size="15" /> Add</button>
     </form>
     ${data.lastClear ? html`<div class="small muted mt1 tk-cleared"><${Icon} name="trash" size="13" /> ${plural(data.lastClear.n, 'task')} cleared ${shortDate(data.lastClear.ts.slice(0, 10))}. <a class="link" onClick=${() => undoClear(data.lastClear.batch, load)}>Undo</a></div>` : null}
-    <div class="seg mt">${tabs.map(([k, l, n]) => html`<button key=${k} class=${tab === k ? 'on' : ''} onClick=${() => setTab(k)}>${l}${n ? html` <span class="faint">${n}</span>` : null}</button>`)}</div>
+    <div class="seg mt">${tabs.map(([k, l, n]) => html`<button key=${k} class=${tab === k ? 'on' : ''} onClick=${() => { setTab(k); setSel(new Set()); lastPick.current = -1; }}>${l}${n ? html` <span class="faint">${n}</span>` : null}</button>`)}</div>
+    ${selBar}
     ${canDrag && list.length > 1 ? html`<div class="small faint mt1">Drag the handle to set your own order. Boardenda learns from it and ranks similar work the same way.</div>` : null}
     <div class="card tk-list mt">${list.length ? list.map((t, i) => (canDrag ? html`<div key=${t.key} class=${`tk-drag ${dragKey === t.key ? 'dragging' : ''} ${over && over.key === t.key ? `over-${over.after ? 'after' : 'before'}` : ''}`}
         draggable=${grab === t.key} onDragStart=${(e) => { setDragKey(t.key); try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.key); } catch (_) { /* old browsers */ } }}
@@ -287,7 +334,7 @@ export function TasksPage({ version }) {
         onDragEnd=${() => { setDragKey(null); setOver(null); setGrab(null); }}>
         <span class="tk-handle" title="Drag to reorder" aria-hidden="true" onMouseDown=${() => setGrab(t.key)} onMouseUp=${() => setGrab(null)}><${Icon} name="drag" size="14" /></span>
         <div class="grow" style="min-width:0"><${TaskRow} t=${t} onChanged=${load} onMove=${(dir) => { const k = list.map((x) => x.key); const j = dir === 'top' ? 0 : Math.max(0, Math.min(k.length - 1, i + (dir === 'up' ? -1 : 1))); if (j !== i) move(t.key, k[j], dir === 'down'); }} /></div></div>`
-      : html`<${TaskRow} key=${t.key} t=${t} onChanged=${load} />`))
+      : html`<${TaskRow} key=${t.key} t=${t} onChanged=${load} selecting=${selecting} selected=${sel.has(t.key)} onSelect=${(range) => pick(i, range)} />`))
       : html`<div class="pad small muted">${tab === 'mine' && data.lastClear ? 'Your list is clear. New tasks from files you drop in Chat show up here.' : tab === 'mine' ? 'Nothing on your list. Drop an email or a file in Chat and the tasks in it show up here.' : tab === 'waiting' ? 'Nobody owes you anything right now.' : tab === 'snoozed' ? 'No snoozed tasks.' : 'No dismissed tasks.'}</div>`}</div>
     ${clearModal}
   </div>`;
