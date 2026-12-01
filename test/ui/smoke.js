@@ -629,6 +629,27 @@ const SHOTS = process.env.SHOTS_DIR || '';
       await page.click('.tk-cleared a:has-text("Undo")');
       await page.waitForFunction((n) => document.querySelectorAll('.tk-page .tk-row').length === n, before);
     });
+    await step('tasks: select a range, delete selected, undo; delete one', async () => {
+      await page.click('.tk-page .seg button:has-text("Mine")');
+      const before = await page.locator('.tk-page .tk-row').count();
+      if (before < 3) throw new Error(`need 3 tasks, have ${before}`);
+      await page.click('.tk-selbtn');
+      await page.locator('.tk-page .tk-sel').nth(0).click();
+      await page.locator('.tk-page .tk-sel').nth(2).click({ modifiers: ['Shift'] });
+      await page.waitForSelector('.tk-selbar:has-text("3 tasks selected")');
+      await page.click('.tk-delsel');
+      await page.click('.modal .btn.danger:has-text("Delete 3 tasks")');
+      await page.waitForFunction((n) => document.querySelectorAll('.tk-page .tk-row').length === n, before - 3).catch(async (e) => { throw new Error(`after delete: ${await page.locator('.tk-page .tk-row').count()} rows, before ${before}`); });
+      await page.locator('.toast:has-text("Deleted 3 tasks") .toast-act').click();
+      await page.waitForFunction((n) => document.querySelectorAll('.tk-page .tk-row').length === n, before).catch(async () => { throw new Error(`after undo: ${await page.locator('.tk-page .tk-row').count()} rows, before ${before}`); });
+      if (await page.locator('.tk-selbar').count()) throw new Error('select mode should end after delete');
+      const row = page.locator('.tk-page .tk-row').first();
+      await row.locator('button[aria-label="More"]').click();
+      await page.click('.menu .mi:has-text("Delete")');
+      await page.waitForFunction((n) => document.querySelectorAll('.tk-page .tk-row').length === n, before - 1).catch(async () => { throw new Error(`after delete one: ${await page.locator('.tk-page .tk-row').count()} rows, before ${before}`); });
+      await page.click('.tk-cleared a:has-text("Undo")');
+      await page.waitForFunction((n) => document.querySelectorAll('.tk-page .tk-row').length === n, before);
+    });
     await step('activity: turn on, see a meeting, recap it', async () => {
       await page.click('.side .nav a:has-text("Activity")');
       await page.waitForSelector('.ac-hero:has-text("Let Boardenda keep track of your day")');
